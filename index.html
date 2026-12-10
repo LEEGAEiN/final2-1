@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>어디 출신?</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <style>
+    /* ================= 폰트 ================= */
+    @font-face {
+      font-family: 'Paperlogy';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-3Light.woff2') format('woff2');
+      font-weight: 300; font-display: swap;
+    }
+    @font-face {
+      font-family: 'Paperlogy';
+      src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-8ExtraBold.woff2') format('woff2');
+      font-weight: 800; font-display: swap;
+    }
+
+    /* 창 가로폭이 1200px보다 좁아지면 더 줄이지 않고 가로 스크롤 */
+    html { overflow-x: auto; overflow-y: hidden; }
+    html, body {
+      margin: 0; height: 100%;
+      background: #008cff;
+      font-family: 'Paperlogy', 'Pretendard', sans-serif;
+    }
+    body { position: relative; min-width: 1200px; overflow: hidden; }
+
+    /* ================= 지구본 ================= */
+    #globe { position: absolute; inset: 0; z-index: 1; cursor: grab; }
+    #globe:active { cursor: grabbing; }
+
+    /* 대기권 (왼쪽 위만 빛남) */
+    #atmosphere, #shade {
+      position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+      border-radius: 50%; transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 5;
+    }
+    #atmosphere {
+      background: radial-gradient(circle closest-side,
+        rgba(255,255,255,0) 0%, rgba(255,255,255,0) 68%,
+        rgba(150,195,255,0.18) 80%, rgba(190,220,255,0.50) 87%,
+        rgba(235,245,255,0.90) 90.3%, rgba(255,255,255,1.00) 90.9%,
+        rgba(255,255,255,0.55) 92%, rgba(255,255,255,0.18) 95%,
+        rgba(255,255,255,0) 100%);
+      -webkit-mask-image: linear-gradient(135deg, #000 0%, #000 22%, rgba(0,0,0,.35) 48%, transparent 66%);
+              mask-image: linear-gradient(135deg, #000 0%, #000 22%, rgba(0,0,0,.35) 48%, transparent 66%);
+    }
+    #shade {
+      background: radial-gradient(circle farthest-side at 35% 32%,
+        rgba(0,20,50,0) 60%, rgba(0,20,50,0.22) 88%, rgba(0,10,30,0.45) 100%);
+    }
+
+    /* 지구본 위 물건 */
+    .item { position: relative; width: 0; height: 0; pointer-events: none; z-index: 2 !important; }
+    .item-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    .item-shadow {
+      position: absolute; left: -45px; top: -45px; width: 90px; height: 90px;
+      border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(0,0,0,.55), rgba(0,0,0,.25) 55%, rgba(0,0,0,0));
+    }
+    .item-img {
+      position: absolute; left: 0; bottom: 6px;
+      max-width: 110px; max-height: 110px;
+      transform: translateX(-50%);
+      pointer-events: auto; cursor: pointer;
+      /* 흰색 외부 그림자 */
+      filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 6px rgba(255,255,255,.95)) drop-shadow(0 0 14px rgba(255,255,255,.7));
+    }
+
+    /* 경유지 흰 점 */
+    .marker { position: relative; width: 0; height: 0; pointer-events: none; z-index: 1 !important; }
+    .via-dot {
+      position: absolute; left: -4.5px; top: -4.5px; width: 9px; height: 9px; border-radius: 50%;
+      background: #fff; box-shadow: 0 0 4px rgba(255,255,255,.95), 0 0 10px rgba(255,255,255,.6);
+    }
+    /* ================= 1920×1080 기준 화면 요소 ================= */
+    .stage {
+      position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+      transform-origin: 0 0; pointer-events: none; z-index: 30;
+    }
+    .stage > * { pointer-events: auto; }
+
+    #logoMain { position: absolute; left: 48.4px; top: 46.8px; width: 276.4px; user-select: none; -webkit-user-drag: none; }
+
+    /* 오른쪽 가장자리 필터 탭 (원) */
+    .tab {
+      position: absolute; left: 1857px; width: 134px; height: 134px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      cursor: pointer; transition: left .35s ease, opacity .2s;
+      font-weight: 800; font-size: 28px; line-height: 34px; letter-spacing: -0.02em;
+    }
+    .tab span { opacity: 0; transition: opacity .2s; }
+    .tab.hover { left: 1677px; }
+    .tab.hover span { opacity: 1; }
+    .tab.hidden { opacity: 0; pointer-events: none; }
+    /* 원 사이 간격 80px */
+    .tab-region { top: 72px;  background: #000;    color: #fff; z-index: 3; }
+    .tab-type   { top: 152px; background: #d9d9d9; color: #000; z-index: 4; }
+    .tab-via    { top: 232px; background: #fff;    color: #000; z-index: 5; }
+    .tab-era    { top: 312px; background: #95dcff; color: #000; z-index: 6; }
+
+    /* '항목별 필터' · '리셋하려면 클릭하세요': 흰 상자 위 글씨 */
+    .filter-label, .reset-label {
+      position: absolute;
+      font-family: 'Pretendard', sans-serif; font-weight: 800; font-size: 24px; line-height: 26px;
+      color: #000; background: #fff; white-space: nowrap;
+      padding: 5px 10px 7px;
+      text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px;
+      box-shadow: 3px 3px 8px rgba(0,0,0,.18);
+      transform: rotate(-17.6deg); transform-origin: 0 100%;
+    }
+    .filter-label { left: 1761px; top: 497px; pointer-events: none; }
+    .reset-label  { left: 1660px; top: 605px; cursor: pointer; transition: color .2s, background .2s; }
+    .reset-label:hover { color: #fff; background: #000; }
+
+    /* 필터 패널 */
+    .panel {
+      position: absolute; left: 1574px; width: 250px; box-sizing: border-box;
+      padding: 18px 31px 25px 23px; z-index: 10;
+      box-shadow: 6px 6px 12px rgba(0,0,0,.35);
+      display: none;
+    }
+    .panel.open { display: block; }
+    .panel h2 {
+      margin: 0; text-align: right;
+      font-weight: 800; font-size: 28px; line-height: 34px; letter-spacing: -0.02em;
+    }
+    .panel ul { list-style: none; margin: 61px 0 0; padding: 0; }
+    .panel li { margin-bottom: 8px; height: 30px; }
+    .panel li:last-child { margin-bottom: 0; }
+    .chip {
+      position: relative; display: inline-block; cursor: pointer;
+      font-family: 'Paperlogy', sans-serif; font-weight: 300; font-size: 21px; line-height: 28px;
+      padding: 0 4px; border: 1px solid transparent; user-select: none;
+    }
+    .chip .count {
+      position: absolute; left: calc(100% + 4px); top: -4px;
+      min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px;
+      background: #0a7cff; color: #fff;
+      font-family: 'Pretendard', sans-serif; font-weight: 700; font-size: 11px; line-height: 17px; text-align: center;
+    }
+    .panel-region { top: 60px;  background: #000;    color: #fff; padding-top: 26px; }
+    .panel-region ul { margin-top: 49px; }
+    .panel-type   { top: 162px; background: #d9d9d9; color: #000; padding-top: 20px; }
+    .panel-type ul { margin-top: 54px; }
+    .panel-via    { top: 242px; background: #fff;    color: #000; padding-top: 26px; }
+    .panel-via ul { margin-top: 49px; }
+    /* 이주 시기: 리셋 버튼을 가리지 않도록 제목이 아래, 목록이 위로 */
+    .panel-era    { top: 140px; left: 1576px; width: 240px; height: 320px; padding: 30px 31px 33px 23px; background: #95dcff; color: #000; }
+    .panel-era ul { margin-top: 0; }
+    .panel-era h2 { position: absolute; right: 24px; bottom: 27px; }
+    .panel-era li { height: 32px; margin-bottom: 12px; }
+    .panel-era .chip { font-size: 23px; line-height: 30px; }
+    .panel-region .chip     { color: #fff; border-color: rgba(255,255,255,.75); }
+    .panel-region .chip.on  { background: #fff; color: #000; border-color: #fff; }
+    .panel-type .chip       { color: #000; border-color: #8f8f8f; }
+    .panel-type .chip.on    { background: #fff; border-color: #fff; }
+    .panel-via .chip        { color: #000; border-color: #9a9a9a; }
+    .panel-via .chip.on     { background: #000; color: #fff; border-color: #000; }
+    .panel-era .chip        { color: #000; border-color: rgba(0,0,0,.45); }
+    .panel-era .chip.on     { background: #fff; border-color: #fff; }
+
+    /* 문제가 있을 때만 보이는 안내 */
+    #notice {
+      position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 90;
+      max-width: 70vw; padding: 8px 12px; background: rgba(0,0,0,.75); color: #fff;
+      font-family: 'Pretendard', sans-serif; font-size: 13px; line-height: 1.5; display: none;
+    }
+
+    /* ================= 왼쪽 상세 패널 ================= */
+    .detail {
+      /* ▼ 패널 넓이와 사진 좌우 여백은 여기서 조절 */
+      --panel-w: 520px;     /* 패널 넓이 */
+      --img-left: 50px;     /* 사진 왼쪽 여백 */
+      --img-right: 50px;    /* 사진 오른쪽 여백 */
+      position: absolute; left: 0; top: 0; width: var(--panel-w); height: 1080px; z-index: 50;
+      background: #fff; transform: translateX(-100%); visibility: hidden;
+      /* 스르륵 열고 닫기 (닫힐 때는 다 들어간 뒤에 숨김) */
+      transition: transform .6s cubic-bezier(.22,.61,.36,1), visibility 0s linear .6s;
+    }
+    .detail.open { transform: translateX(0); visibility: visible; transition: transform .6s cubic-bezier(.22,.61,.36,1), visibility 0s; }
+    .detail-scroll {
+      position: absolute; inset: 0; overflow: hidden;              /* 스크롤 없음: 내용이 넘치면 통째로 줄여서 맞춤 */
+      user-select: none; -webkit-user-select: none;
+    }
+    .detail-body { position: relative; box-sizing: border-box; padding: 28px 0 40px; transform-origin: 0 0; }
+    .detail-img {
+      display: block; position: relative; margin-left: var(--img-left); margin-right: var(--img-right);
+      width: calc(var(--panel-w) - var(--img-left) - var(--img-right)); height: 340px;
+      object-fit: contain; object-position: center center; -webkit-user-drag: none;
+    }
+    .detail-title {
+      margin: 29px 0 0 55px; color: #000;
+      font-family: 'Paperlogy', sans-serif; font-weight: 800; font-size: 56px; line-height: 64px; letter-spacing: -0.02em;
+    }
+    .detail-title > span { display: block; }
+    .detail-title > span.foreign-line { display: inline-block; white-space: nowrap; }
+    .detail-lang {
+      margin-left: 8px; color: #9a9a9a; white-space: nowrap;
+      font-weight: 300; font-size: 21px; line-height: 1; letter-spacing: 0; vertical-align: baseline;
+    }
+    .detail-speak {
+      display: inline-block; margin-left: 6px; width: 22px; height: 22px; padding: 0; vertical-align: -2px;
+      border: none; background: none; cursor: pointer; color: #9a9a9a;
+    }
+    .detail-speak:hover, .detail-speak.playing { color: #000; }
+    .detail-speak svg { width: 22px; height: 22px; display: block; }
+    .detail-line { margin: 35px 0 0 43px; width: calc(var(--panel-w) - 43px - 40px); height: 0; border-top: 1px solid #000; }
+    .detail-rows { margin: 40px 0 0 57px; width: calc(var(--panel-w) - 57px - 50px); }
+    .detail-row { margin-bottom: 28px; font-size: 21px; line-height: 32px; }
+    .detail-row.kv { display: flex; align-items: flex-start; }
+    .detail-row.kv .detail-label { flex-shrink: 0; }
+    .detail-row.kv .detail-value { flex: 1; min-width: 0; padding-top: 0; line-height: 32px; word-break: keep-all; }
+    .route-seg { white-space: nowrap; }
+    .detail-row:last-child { margin-bottom: 0; }
+    .detail-label {
+      display: inline-block; margin-right: 8px; padding: 0 3px; background: #000; color: #fff;
+      font-family: 'Paperlogy', sans-serif; font-weight: 800; font-size: 24px; line-height: 32px; vertical-align: middle;
+    }
+    .detail-value { font-family: 'Paperlogy', sans-serif; font-weight: 300; font-size: 21px; vertical-align: middle; }
+    .detail-text {
+      margin: 12px 0 0; font-family: 'Paperlogy', sans-serif; font-weight: 300; font-size: 21px; line-height: 36px;
+      word-break: keep-all;
+    }
+    /* 닫기: 패널 오른쪽 가운데에 붙은 흰 반원 + 파란 화살표 */
+    .detail-close {
+      position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
+      width: 62px; height: 124px; padding: 0 10px 0 0; box-sizing: border-box;
+      border: none; border-radius: 0 62px 62px 0; background: #fff; cursor: pointer;
+      color: #008cff; display: flex; align-items: center; justify-content: center;
+    }
+    .detail-close svg { width: 30px; height: 22px; display: block; }
+
+    /* ================= 대기 화면 ================= */
+    #splash { position: fixed; inset: 0; background: #fff; z-index: 100; transition: opacity .5s; }
+    #splash.hide { opacity: 0; pointer-events: none; }
+    #splash .stage { position: fixed; z-index: auto; }
+    #logoSplash { position: absolute; left: 522.5px; top: 325px; width: 803.4px; }
+    #tagline {
+      position: absolute; left: 937px; top: 685px; margin: 0;
+      font-family: 'Pretendard', sans-serif; font-weight: 800; font-size: 24px; line-height: 29px;
+      color: #000; white-space: nowrap;
+      transform: rotate(-17.6deg); transform-origin: 0 100%;
+    }
+
+    /* 지도 출처 (무료 지도 이용 조건) */
+    .credit {
+      position: absolute; right: 8px; bottom: 6px; z-index: 20;
+      color: rgba(255,255,255,.5); font-size: 9px; line-height: 1.3; text-align: right;
+      font-family: 'Pretendard', sans-serif; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="globe"></div>
+  <div id="shade"></div>
+  <div id="atmosphere"></div>
+
+  <!-- 메인 화면 요소 (1920×1080 기준) -->
+  <div class="stage" id="mainStage">
+    <img id="logoMain" src="logo.png" alt="어디 출신?">
+
+
+    <aside class="detail" id="detail">
+      <div class="detail-scroll" id="detailScroll">
+        <div class="detail-body">
+          <img class="detail-img" id="detailImg" alt="">
+          <h1 class="detail-title"><span id="detailTitle"></span><span class="foreign-line" id="detailForeignLine"><span id="detailForeign"></span><span class="detail-lang" id="detailLang"></span><button class="detail-speak" id="detailSpeak" aria-label="발음 듣기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18.5 7a7 7 0 0 1 0 10"/></svg></button></span></h1>
+          <div class="detail-line"></div>
+          <div class="detail-rows">
+            <div class="detail-row kv"><span class="detail-label">기원지</span><span class="detail-value" id="detailOrigin"></span></div>
+            <div class="detail-row kv"><span class="detail-label">이주 시기</span><span class="detail-value" id="detailPeriod"></span></div>
+            <div class="detail-row kv"><span class="detail-label">이동 경로</span><span class="detail-value" id="detailRoute"></span></div>
+            <div class="detail-row"><span class="detail-label">이주 방식 및 사유</span><p class="detail-text" id="detailText"></p></div>
+          </div>
+        </div>
+      </div>
+      <button class="detail-close" id="detailClose" aria-label="닫기"><svg viewBox="0 0 30 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M28 11H3"/><path d="M12 2L3 11l9 9"/></svg></button>
+    </aside>
+
+  </div>
+
+  <!-- 오른쪽 요소 (창 오른쪽 끝에 붙어 있음) -->
+  <div class="stage" id="rightStage">
+    <div class="tab tab-region" data-filter="region"><span>출발<br>지역</span></div>
+    <div class="tab tab-type" data-filter="type"><span>종류</span></div>
+    <div class="tab tab-via" data-filter="via"><span>경유<br>장소</span></div>
+    <div class="tab tab-era" data-filter="era"><span>이주<br>시기</span></div>
+    <div class="filter-label">항목별 필터</div>
+    <div class="reset-label" id="resetBtn">리셋하려면 클릭하세요</div>
+
+    <div class="panel panel-region" data-filter="region">
+      <h2>출발<br>지역</h2>
+      <ul></ul>
+    </div>
+    <div class="panel panel-type" data-filter="type">
+      <h2>종류</h2>
+      <ul></ul>
+    </div>
+    <div class="panel panel-via" data-filter="via">
+      <h2>경유<br>장소</h2>
+      <ul></ul>
+    </div>
+    <div class="panel panel-era" data-filter="era">
+      <h2>이주<br>시기</h2>
+      <ul></ul>
+    </div>
+  </div>
+
+  <!-- 대기 화면 -->
+  <div id="splash">
+    <div class="stage" id="splashStage">
+      <img id="logoSplash" src="logo.png" alt="어디 출신?">
+      <p id="tagline"></p>
+    </div>
+  </div>
+
+  <div id="notice"></div>
+  <div class="credit">Sentinel-2 cloudless – s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024) · NASA Blue Marble</div>
+
+  <script src="https://unpkg.com/globe.gl"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <script src="data.js"></script>
+  <script>
+  // =====================================================================
+  // 설정값
+  // =====================================================================
+  const IMG_DIR = '';               // 물건 png 파일이 있는 폴더 (index.html과 같은 폴더면 '')
+  const SPLASH_MS = 4000;           // 대기 화면 시간
+  const IMG_H = 340;                // 상세 패널 사진 기본 높이 (넓이·좌우 여백은 CSS .detail의 --panel-w, --img-left, --img-right / 물건별 높이는 DETAILS에 imgH: 400 처럼)
+  const TAGLINES = [
+    '우리 가족 식탁 위의 김치, 어디 출신일까요?',
+    '당신의 귀여운 반려토끼, 어디 출신일까요?',
+    '당신이 어제 마신 소주 한 잔, 어디 출신일까요?'
+  ];
+
+  const GLOBE_RADIUS = 100;
+  // 첫 화면: 지구 전체가 화면 정중앙에 (altitude가 클수록 작게 보임)
+  const START_VIEW = { lat: 36, lng: 127.8, altitude: 1.85 };   // 첫 화면·리셋 화면: 한반도가 정면에 오도록
+  const ROTATE_SENS = 2.2;   // 지구본 돌리는 감도 (클수록 빨리 돌아감, 예전 = 1)
+  const START_DIST = GLOBE_RADIUS * (1 + START_VIEW.altitude);
+  // 디자인 시안 기준 거리 (지구 반지름 810px, 중심이 화면 아래 끝) — 물건 크기의 기준
+  const D_DESIGN = 174.5;
+  const MIN_ZOOM = 101.5, MAX_ZOOM = 700;
+  // 확대할수록 지구 중심을 화면 아래로 내려 위쪽 반구가 보이게 (화면 높이 대비)
+  // 첫 화면 거리에서는 0(정중앙) → 디자인 시안 거리까지 확대하면 0.5(화면 아래 끝)
+  const OFFSET_FAR = 0, OFFSET_NEAR = 0.5;
+  const OFFSET_FAR_DIST = START_DIST, OFFSET_NEAR_DIST = D_DESIGN;
+
+  // 점선 (도 단위 길이: 모든 경로에서 같은 간격이 되도록)
+  const DASH_DEG = 0.6, GAP_DEG = 0.45;
+  const LINE_WIDTH = 1.4;                                 // 점선 굵기(px)
+  const LINE_ALT = 0.015;                                 // 점선이 지구 표면에서 떠 있는 높이 (지구 반지름 대비, 0 = 표면)
+  const LINE_COLORS = ['rgba(255,255,255,0.3)', 'rgba(255,255,255,1)']; // 출발지(흐림) → 한국(밝음)
+
+  // 한국 표시
+  const KOREA = { lat: 37.57, lng: 126.98, label: '한국' };
+  const KOREA_FILL = 'rgba(255,255,255,0.5)';             // 한반도 칠하는 색
+  const KOREA_LINE = '#ffffff';                           // 한반도 윤곽선
+  const COUNTRIES_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json';
+
+  const TILE_URL = (x, y, l) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/${l}/${y}/${x}.jpg`;
+  const BASE_IMAGE = 'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg';
+
+  // 필터 4종: 값 목록과, 항목에서 값을 꺼내는 방법
+  const FILTERS = {
+    region: { values: ['동아시아','동남아시아','서아시아','유럽','앵글로아메리카','라틴아메리카','아프리카','오세아니아'], get: d => [d.region] },
+    type:   { values: ['음식','동물·식물','물건','색·염료','기술','문화'], get: d => [d.type] },
+    via:    { values: ['중국 경유','일본 경유','바로 온 것'], get: d => d.via || [] },
+    era:    { values: ['삼국','고려','조선','근대','현대'], get: d => [d.era] }
+  };
+  const KEYS = Object.keys(FILTERS);
+
+  // =====================================================================
+  // 물건 설명 (왼쪽 상세 패널)  — imgH: 사진 높이(px, 예: 250 / 400), imgX/imgY: 사진 위치 옮기기(px, 오른쪽·아래 +), title: 제목, foreign: 출신지 말로 된 이름, lang: 그 언어, speak/speakLang: 읽어줄 글자와 언어, origin: 기원지, text: 이주 방식 및 사유
+  // =====================================================================
+  const DETAILS = {
+    "유리그릇": { title: "유리그릇", foreign: "Vitrum", lang: "라틴어", speak: "Vitrum", speakLang: "la", origin: "지중해·서아시아 (로마·페르시아 지역)",
+      text: "신라 왕족의 무덤에서 로마·서아시아계 유리그릇이 나왔어요. 먼 서쪽의 귀한 사치품이 초원길과 실크로드를 따라 전해진 거예요. 수천 킬로미터 떨어진 지중해 세계와 신라가 길로 이어져 있었다는 증거예요. 지금은 국립경주박물관에서 볼 수 있어요." },
+    "연지(홍화)": { title: "연지", foreign: "Usfur", lang: "아랍어", speak: "عصفر", speakLang: "ar-SA", origin: "이집트·서아시아",
+      text: "신부의 볼에 찍는 연지곤지의 붉은색은 홍화(잇꽃)에서 나왔어요. 이 꽃의 고향은 이집트와 서아시아예요. 중앙아시아와 중국을 거쳐 붉은 염료와 화장품 재료로 들어왔어요. 지금도 전통 혼례에서 그 색을 볼 수 있어요." },
+    "당나귀": { title: "당나귀", foreign: "Ḥimār", lang: "아랍어", speak: "حمار", speakLang: "ar-SA", origin: "아프리카 (서아시아에서 가축화)",
+      text: "이름 앞의 '당(唐)'이 출신을 알려줘요. 중국에서 건너온 나귀라는 뜻이에요. 아프리카의 야생당나귀가 서아시아에서 가축이 되었고, 중국을 거쳐 짐을 나르는 가축으로 들어왔어요. 지금은 한국에서 거의 볼 수 없는 드문 동물이에요." },
+    "소주": { title: "소주", foreign: "Araq", lang: "아랍어", speak: "عرق", speakLang: "ar-SA", origin: "서아시아 (증류 기술)",
+      text: "한국인의 술 소주는 몽골군과 함께 들어왔어요. 고려 말 개성과 안동 등지에 머문 몽골군이 서아시아에서 발전한 증류 기술을 전했어요. 개성 지방에서는 지금도 소주를 '아락주'라 부른다는 이야기가 전해요. 오늘날 증류식 소주는 전통주로, 초록병 희석식 소주는 국민 술로 자리 잡았어요." },
+    "코발트 안료(회회청)": { title: "회회청", foreign: "Lājvard", lang: "페르시아어", speak: "لاجورد", speakLang: "fa-IR", origin: "페르시아 (지금의 이란 일대)",
+      text: "청화백자의 푸른 무늬는 이슬람 세계에서 온 코발트 안료로 그렸어요. '회회'는 이슬람을 뜻해요. 이슬람 상인과 명나라를 거쳐 아주 비싸게 들여왔기 때문에, 조정은 국산 안료를 찾으려고 애썼어요. 지금은 박물관의 청화백자 유물로 그 색을 만날 수 있어요." },
+    "후추": { title: "후추", foreign: "Lada", lang: "말레이·인도네시아어", speak: "Lada", speakLang: "id-ID", origin: "인도 남부·동남아 (자바·수마트라 등)",
+      text: "조선은 후추를 일본에서 사 왔어요. 그런데 일본에서도 후추는 나지 않아요. 동남아의 후추가 류큐와 일본을 거쳐 부산 왜관까지 건너온 거예요. 지금은 국과 고기 요리에 흔히 쓰는 양념이 되었어요." },
+    "홍고추": { title: "홍고추", foreign: "Chīlli", lang: "나우아틀어", speak: "Chilli", speakLang: "nah", origin: "중남미",
+      text: "고추의 고향은 중남미예요. 포르투갈 상인들의 바닷길을 따라 아시아로 퍼졌고, 16세기 말에서 17세기 초 무렵 조선에 들어왔어요. 어느 길로 왔는지는 학설이 갈려요. 고추를 넣은 빨간 김치는 그보다 한참 뒤인 조선 후기에야 자리 잡았고, 지금은 한식의 기본 양념이 되었어요." },
+    "옥수수": { title: "옥수수", foreign: "Maíz", lang: "스페인어", speak: "Maíz", speakLang: "es-ES", origin: "중남미",
+      text: "강원도의 상징 같은 옥수수도 아메리카 대륙에서 건너왔어요. 유럽과 중국을 거쳐 16~17세기 조선에 들어왔고, 척박한 땅에서도 잘 자라 산간 지방으로 퍼졌어요. 지금은 강원도 찰옥수수 같은 지역 특산물이 되었어요." },
+    "토마토": { title: "토마토", foreign: "Tomatl", lang: "나우아틀어", speak: "Tomatl", speakLang: "nah", origin: "남미 안데스",
+      text: "1614년 『지봉유설』에 '남만시', 곧 남쪽 오랑캐의 감으로 처음 소개됐어요. 남미에서 유럽과 중국을 거쳐 들어왔고, 처음에는 관상용이나 약용으로 여겨졌어요. 지금은 대표적인 여름 채소이자 과일이에요." },
+    "담배": { title: "담배", foreign: "Tabaco", lang: "스페인어·포르투갈어", speak: "Tabaco", speakLang: "es-ES", origin: "아메리카",
+      text: "포르투갈어 '타바코'가 일본을 거쳐 '담바고', 다시 '담배'가 되었어요. 물건과 이름이 함께 건너온 셈이에요. 17세기 초 일본과의 교류로 들어와 빠르게 퍼졌어요. 지금은 건강 문제로 흡연율을 줄이는 정책이 이어지고 있어요." },
+    "천주교": { title: "천주교", foreign: "Catholica", lang: "라틴어", speak: "Catholica", speakLang: "la", origin: "서양 (로마 가톨릭)",
+      text: "1784년 청에서 세례를 받고 돌아온 이승훈을 중심으로 신앙 공동체가 생겼어요. 청에서 서양 학문을 접한 학자들이 선교사가 오기 전에 스스로 신앙을 받아들인 드문 경우예요. 여러 차례의 박해를 거쳐 지금은 한국의 주요 종교로 자리 잡았어요." },
+    "고구마": { title: "고구마", foreign: "Batata", lang: "스페인어", speak: "Batata", speakLang: "es-ES", origin: "중남미",
+      text: "조선통신사 조엄이 1763년 쓰시마에서 고구마를 보고, 흉년에 굶주림을 막을 작물이라 여겨 들여왔어요. 중남미에서 필리핀과 중국, 일본을 거쳐 부산에 닿은 거예요. 지금은 대표적인 겨울 간식이에요." },
+    "감자": { title: "감자", foreign: "Papa", lang: "케추아어", speak: "Papa", speakLang: "qu", origin: "남미 안데스",
+      text: "남미 안데스에서 유럽을 거쳐 청나라 만주까지 퍼진 감자는 1820년대 국경을 넘어 조선 북부로 들어왔어요. 흉년에 대비하는 작물로 산간 지방의 귀한 식량이 되었고, 지금은 강원도를 대표하는 작물이에요." },
+    "땅콩(호콩)": { title: "땅콩", foreign: "Maní", lang: "스페인어", speak: "Maní", speakLang: "es-ES", origin: "남미",
+      text: "'호콩'이라는 옛 이름의 '호(胡)'가 중국에서 왔다는 걸 알려줘요. 남미에서 중국을 거쳐 19세기 무렵 교역으로 들어왔어요. 지금은 간식과 기름 원료로 널리 쓰여요." },
+    "배추(통배추)": { title: "배추", foreign: "Báicài", lang: "중국어", speak: "白菜", speakLang: "zh-CN", origin: "중국 북부 (결구배추)",
+      text: "지금의 통배추는 '호배추'라 불린 중국 배추의 후손일 가능성이 높아요. 19세기 말 중국 산둥 등지에서 사람들이 건너오며 배추를 함께 들여왔어요. 지금은 김치의 주재료가 되었고, 토종 배추는 거의 사라졌어요. 지금의 배추김치는 생각보다 최근에 완성된 음식이에요." },
+    "화투": { title: "화투", foreign: "Hanafuda", lang: "일본어", speak: "花札", speakLang: "ja-JP", origin: "일본 (하나후다)",
+      text: "명절마다 치는 화투는 일본의 하나후다에서 왔어요. 그 뿌리는 포르투갈 선원들이 일본에 가져온 카드예요. 개항기 일본 상인과 교류하며 들어왔고, 지금은 명절의 고스톱으로 남았어요." },
+    "화학염료(양물감)": { title: "화학염료", foreign: "Aniline", lang: "영어", speak: "Aniline", speakLang: "en-GB", origin: "영국·독일 (합성염료)",
+      text: "공장에서 만든 화학염료가 개항장 무역으로 들어오자, 쪽이나 홍화 같은 천연 염색이 빠르게 밀려났어요. 값싸고 색이 선명했기 때문이에요. 지금은 대부분의 옷감이 합성염료로 염색돼요." },
+    "빵": { title: "빵", foreign: "Pão", lang: "포르투갈어", speak: "Pão", speakLang: "pt-PT", origin: "유럽",
+      text: "'빵'은 포르투갈어가 일본을 거쳐 들어온 말이에요. 개항기에 선교사와 외국 공관을 통해 소개되었고, 지금은 한국인의 대표 간식이자 아침 식사가 되었어요." },
+    "축구": { title: "축구", foreign: "Football", lang: "영어", speak: "Football", speakLang: "en-GB", origin: "영국",
+      text: "1882년 무렵 인천에 정박한 영국 군함 선원들이 공을 차던 모습이 한국 축구의 시작이라는 이야기가 전해요. 지금은 가장 인기 있는 스포츠 중 하나예요." },
+    "재봉틀": { title: "재봉틀", foreign: "Sewing Machine", lang: "영어", speak: "Sewing machine", speakLang: "en-US", origin: "미국",
+      text: "옷을 빠르게 짓는 기계로 미국에서 일본을 거쳐 20세기 초에 들어왔어요. 한때는 집집마다 혼수품으로 장만했고, 지금은 취미용과 공장용으로 쓰여요." },
+    "야구": { title: "야구", foreign: "Baseball", lang: "영어", speak: "Baseball", speakLang: "en-US", origin: "미국",
+      text: "1905년 무렵 미국 선교사 질레트가 YMCA 청년들에게 야구를 가르친 것이 시작으로 알려져 있어요. 지금은 프로야구가 가장 인기 있는 스포츠 중 하나예요." },
+    "사과(서양 사과)": { title: "사과", foreign: "Apple", lang: "영어", speak: "Apple", speakLang: "en-US", origin: "중앙아시아 원산, 미국에서 개량된 품종",
+      text: "지금 먹는 사과 대부분은 서양 품종이에요. 토종에 가까운 능금은 따로 있었어요. 1900년 무렵 선교사들이 미국 품종을 들여와 대구 등에 심었다는 이야기가 전해요. 지금은 재배지가 점점 북쪽으로 올라가고 있어요." },
+    "집토끼": { title: "집토끼", foreign: "Conejo", lang: "스페인어", speak: "Conejo", speakLang: "es-ES", origin: "유럽 이베리아 반도",
+      text: "산토끼는 토종이지만, 집에서 기르는 토끼는 유럽 굴토끼의 후손이에요. 고기와 털을 얻으려고 일본을 거쳐 들여와 기르기 시작했어요. 지금 한국에서는 반려동물로 많이 기르고 있어요." },
+    "고무": { title: "고무", foreign: "Caucho", lang: "스페인어", speak: "Caucho", speakLang: "es-ES", origin: "남미 아마존 (고무나무)",
+      text: "'고무'는 네덜란드어가 일본을 거쳐 온 말이에요. 아마존의 고무나무가 동남아 농장으로 옮겨 심어졌고, 1920년대 고무신 공장이 생기며 생활 속으로 들어왔어요. 고무신은 외국 재료로 한국 신발 모양을 만든 '섞인' 물건이에요. 지금은 고무장갑, 타이어 등 어디에나 쓰여요." },
+    "당면": { title: "당면", imgX: -20, foreign: "Fěnsī", lang: "중국어", speak: "粉丝", speakLang: "zh-CN", origin: "중국",
+      text: "'당(唐)'은 중국에서 왔다는 뜻이에요. 화교를 통해 전분 국수로 들어와 공장에서 만들어지기 시작했어요. 지금은 잡채와 순대에 빠지지 않는 재료예요." },
+    "사랑앵무(잉꼬)": { title: "사랑앵무", foreign: "Budgerigar", lang: "영어", speak: "Budgerigar", speakLang: "en-AU", origin: "호주 내륙 초원",
+      text: "집에서 기르는 작은 앵무새 '잉꼬'의 고향은 호주예요. 원래는 호주 내륙 초원을 무리 지어 날아다니는 새예요. 유럽과 일본의 애완조 시장을 거쳐 20세기에 들어왔고, 지금은 가장 흔히 기르는 반려 새 중 하나예요." },
+    "원자력발전 기술": { title: "원자력 발전", foreign: "Nuclear Power", lang: "영어", speak: "Nuclear power", speakLang: "en-US", origin: "미국",
+      text: "1978년 한국의 첫 원전 고리 1호기는 미국 기업이 지었어요. 전력을 늘리려고 기술과 설비를 들여온 거예요. 30여 년 뒤인 2009년에는 아랍에미리트에 원전을 수출하는 나라가 되었어요." },
+    "황소개구리": { title: "황소개구리", foreign: "Bullfrog", lang: "영어", speak: "Bullfrog", speakLang: "en-US", origin: "북아메리카",
+      text: "1970년대 식용으로 양식하려고 들여왔지만, 팔리지 않아 버려졌어요. 버려진 개구리들이 퍼져 토종 생물을 잡아먹었고, 지금은 생태계교란종으로 지정되어 있어요." },
+    "키위(참다래)": { title: "키위", foreign: "Míhóutáo", lang: "중국어", speak: "猕猴桃", speakLang: "zh-CN", origin: "중국 양쯔강 상류",
+      text: "키위의 진짜 고향은 중국이에요. 뉴질랜드가 품종을 개량해 세계에 퍼뜨렸고, 1977년 새로운 소득 작물로 한국에도 들어왔어요. 지금은 남해안 일대에서 재배되고, 국산은 '참다래'라는 이름으로 구분해요." },
+    "인터넷": { title: "인터넷", foreign: "Internet", lang: "영어", speak: "Internet", speakLang: "en-US", origin: "미국",
+      text: "1982년 전길남 연구팀이 미국의 통신 기술을 바탕으로 서울대와 구미의 연구소 컴퓨터를 연결했어요. 아시아에서 가장 이른 인터넷 연결 중 하나예요. 지금 한국은 세계적인 인터넷 강국이에요." },
+    "비둘기(집비둘기)": { title: "비둘기", foreign: "Ḥamāma", lang: "아랍어", speak: "حمامة", speakLang: "ar-SA", origin: "서아시아·지중해 (바위비둘기)",
+      text: "도시 비둘기는 서아시아와 지중해에 살던 바위비둘기의 후손이에요. 평화의 상징으로 88올림픽 같은 큰 행사에서 날려 보낸 뒤 크게 늘었어요. 지금은 도시에서 너무 늘어 유해야생동물로 지정되어 있어요." },
+    "가시박 덩굴": { title: "가시박", foreign: "Bur Cucumber", lang: "영어", speak: "Bur cucumber", speakLang: "en-US", origin: "북아메리카",
+      text: "1980년대 후반 오이와 호박을 접붙이는 뿌리용 식물로 들여왔어요. 농사를 도우려던 덩굴이 강가를 뒤덮으며 다른 식물을 말려 죽였고, 지금은 생태계교란종으로 지정되어 있어요." },
+    "전기밥솥": { title: "전기밥솥", foreign: "Suihanki", lang: "일본어", speak: "炊飯器", speakLang: "ja-JP", origin: "일본",
+      text: "1980년대에는 일본 여행객들이 '코끼리밥솥'을 사 오는 게 사회 문제가 될 만큼 유행했어요. 이후 국산 밥솥이 크게 발전해, 지금은 한국 밥솥이 세계로 팔려요." }
+  };
+
+  // =====================================================================
+  // 1920 기준 화면 요소를 창 너비에 맞춰 축소·확대
+  // =====================================================================
+  // 왼쪽·오른쪽 패널 크기는 창 크기와 상관없이 고정 (모니터 해상도 기준, 1920 모니터면 디자인 그대로)
+  const MIN_W = 1200;                                        // 이보다 창이 좁아지면 가로 스크롤
+  const UI = Math.min(1, (window.screen.width || 1920) / 1920);
+  const pageW = () => Math.max(window.innerWidth, MIN_W);
+  const rightLeft = () => pageW() - 1920 * UI;               // 오른쪽 요소를 창 오른쪽 끝에 붙이기
+  const fitStages = () => {
+    const main = document.getElementById('mainStage'), right = document.getElementById('rightStage');
+    main.style.transform = right.style.transform = `scale(${UI})`;
+    right.style.left = rightLeft() + 'px';
+    const sp = document.getElementById('splashStage');
+    if (sp) sp.style.transform = `scale(${window.innerWidth / 1920})`;   // 대기 화면은 창에 맞춤
+    document.getElementById('detail').style.height = (window.innerHeight / UI) + 'px'; // 상세 패널은 화면 높이 꽉 차게
+  };
+  fitStages();
+
+  // =====================================================================
+  // 대기 화면
+  // =====================================================================
+  document.getElementById('tagline').textContent = TAGLINES[Math.floor(Math.random() * TAGLINES.length)];
+  setTimeout(() => {
+    const sp = document.getElementById('splash');
+    sp.classList.add('hide');
+    setTimeout(() => sp.remove(), 600);
+  }, SPLASH_MS);
+
+  // =====================================================================
+  // 데이터 준비
+  // =====================================================================
+  const ITEMS = (window.ARCHIVE || []).map(d => {
+    // 경로 전체 길이(도) → 점선 간격을 일정하게
+    let len = 0;
+    for (let i = 1; i < d.stops.length; i++) len += angDist(d.stops[i - 1], d.stops[i]);
+    return { ...d, len: Math.max(len, 1) };
+  });
+  function angDist(a, b) {
+    const r = Math.PI / 180, la1 = a.lat * r, la2 = b.lat * r, dl = (b.lng - a.lng) * r;
+    return Math.acos(Math.min(1, Math.sin(la1) * Math.sin(la2) + Math.cos(la1) * Math.cos(la2) * Math.cos(dl))) / r;
+  }
+  // 같은 출발지에 여러 물건이 겹치면 주위로 살짝 벌려 놓기
+  const groups = {};
+  const ptKey = st => st.lat.toFixed(3) + ',' + st.lng.toFixed(3);   // 지점은 이름이 아니라 좌표로 구분
+  ITEMS.forEach(d => (groups[ptKey(d.stops[0])] ||= []).push(d));
+  Object.values(groups).forEach(g => g.forEach((d, i) => {
+    if (g.length === 1) { d.off = { x: 0, y: 0 }; return; }
+    const a = -Math.PI / 2 + i * 2 * Math.PI / g.length;
+    d.off = { x: Math.cos(a) * 52, y: Math.sin(a) * 40 };
+  }));
+  // 문제 안내 (정상이면 아무것도 안 보임)
+  const problems = [], missing = [];
+  const showNotice = () => {
+    const n = document.getElementById('notice');
+    const msgs = [...problems];
+    if (missing.length) msgs.push(`이미지 파일을 찾지 못했어요 (${missing.length}개): ${missing.join(', ')}<br>→ png 파일이 index.html과 같은 폴더에 있는지, 또는 IMG_DIR 설정을 확인해 주세요.`);
+    n.innerHTML = msgs.join('<br><br>');
+    n.style.display = msgs.length ? 'block' : 'none';
+  };
+  if (!window.ARCHIVE) problems.push('data.js를 불러오지 못했어요. index.html과 같은 폴더에 data.js가 있는지 확인해 주세요.');
+  else if (!ITEMS.length || !ITEMS[0].image || !ITEMS[0].region) problems.push('data.js가 예전 버전이에요. 이번 zip에 들어 있는 새 data.js로 바꿔 주세요.');
+  if (typeof Globe === 'undefined') problems.push('지구본 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+  showNotice();
+
+  // 물건마다 지구본 위에 올릴 요소 만들기
+  ITEMS.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML = `<div class="item-inner"><div class="item-shadow"></div><img class="item-img" src="${IMG_DIR}${d.image}" alt="${d.name}"></div>`;
+    d.el = el; d.inner = el.firstChild; d.shadow = d.inner.firstChild;
+    const img = d.inner.lastChild;
+    img.addEventListener('error', () => { missing.push(d.image); showNotice(); });
+  });
+
+  // 경로의 모든 지점에 흰 점 (출발지 · 경유지 · 한국 도착지, 같은 도시는 하나만)
+  const viaDots = {};
+  const viaDotsFor = list => {
+    const out = [];
+    const seen = new Set();
+    list.forEach(d => d.stops.forEach(st => {              // 출발지 · 경유지 · 한국 도착지 모두
+      const key = ptKey(st);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!viaDots[key]) {
+        const el = document.createElement('div');
+        el.className = 'marker';
+        el.innerHTML = '<div class="marker-inner"><div class="via-dot"></div></div>';
+        viaDots[key] = { kind: 'via', lat: st.lat, lng: st.lng, el, inner: el.firstChild };
+      }
+      out.push(viaDots[key]);
+    }));
+    return out;
+  };
+  let shownMarkers = [];
+
+  // =====================================================================
+  // 왼쪽 상세 패널: 물건을 누르면 열리고, 아래 삼각형을 누르면 닫힘
+  // =====================================================================
+  const detail = document.getElementById('detail');
+  let selectedItem = null;
+  let currentInfo = null;
+
+  // ---------- 발음 듣기 (브라우저 내장 음성 사용) ----------
+  // 컴퓨터에 그 언어 음성이 없으면 가까운 언어로 대신 읽어요
+  const SPEAK_FALLBACK = { 'la': ['it-IT'], 'nah': ['es-MX', 'es-ES'], 'qu': ['es-PE', 'es-ES'], 'fa-IR': ['ar-SA', 'ar'], 'id-ID': ['ms-MY'] };
+  let voices = [];
+  const loadVoices = () => { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; };
+  if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function pickVoice(lang) {
+    const tries = [lang, ...(SPEAK_FALLBACK[lang] || [])];
+    for (const l of tries) {
+      const exact = voices.find(v => v.lang.replace('_', '-').toLowerCase() === l.toLowerCase());
+      if (exact) return exact;
+      const pre = voices.find(v => v.lang.toLowerCase().startsWith(l.split('-')[0].toLowerCase()));
+      if (pre) return pre;
+    }
+    return null;
+  }
+  const speakBtn = document.getElementById('detailSpeak');
+  function stopSpeak() { if (window.speechSynthesis) speechSynthesis.cancel(); speakBtn.classList.remove('playing'); }
+  speakBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!window.speechSynthesis || !currentInfo) return;
+    stopSpeak();
+    const u = new SpeechSynthesisUtterance(currentInfo.speak || currentInfo.foreign);
+    const v = pickVoice(currentInfo.speakLang || 'en-US');
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = currentInfo.speakLang || 'en-US';
+    u.rate = 0.85;
+    u.onend = u.onerror = () => speakBtn.classList.remove('playing');
+    speakBtn.classList.add('playing');
+    speechSynthesis.speak(u);
+  });
+  const detailScroll = document.getElementById('detailScroll');
+  function openDetail(d) {
+    const info = DETAILS[d.name] || { title: d.name, foreign: '', origin: d.origin, text: d.card };
+    currentInfo = info;
+    stopSpeak();
+    speakBtn.style.display = info.foreign ? '' : 'none';
+    document.getElementById('detailImg').src = IMG_DIR + d.image;
+    document.getElementById('detailImg').alt = info.title;
+    document.getElementById('detailTitle').textContent = info.title;
+    document.getElementById('detailForeign').textContent = info.foreign;
+    document.getElementById('detailLang').textContent = info.lang ? `(${info.lang})` : '';
+    document.getElementById('detailOrigin').textContent = info.origin;
+    document.getElementById('detailPeriod').textContent = d.period;
+    // 이동 경로: '→ 다음 장소'가 한 덩어리로 줄바꿈되도록
+    const segs = d.routeText.split(/\s*→\s*/);
+    const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    document.getElementById('detailRoute').innerHTML =
+      segs.map((t, i) => `<span class="route-seg">${i ? '→ ' : ''}${esc(t)}</span>`).join(' ');
+    document.getElementById('detailText').textContent = info.text;
+    fitDetail();
+    detail.classList.add('open');
+    selectedItem = d;          // 이 물건의 점선만 보이게
+    applyFilter();
+  }
+  // 상세 패널 내용 맞추기: 외국어 이름이 길면 그 글자만 줄이고, 전체가 패널 높이를 넘으면 내용 전체를 같은 비율로 줄임
+  function fitDetail() {
+    const img = document.getElementById('detailImg'), txt = document.getElementById('detailText');
+    // 외국어 이름 줄이 패널 폭을 넘으면 외국어 글자를 줄임
+    const fLine = document.getElementById('detailForeignLine'), fWord = document.getElementById('detailForeign');
+    const maxW = detail.offsetWidth - 55 - 18;
+    let fs = 56;
+    fWord.style.fontSize = '';
+    while (fLine.offsetWidth > maxW && fs > 26) { fs -= 2; fWord.style.fontSize = fs + 'px'; }
+    const fixedH = currentInfo && currentInfo.imgH;               // 물건별 사진 높이(px) — 적으면 그 높이 그대로 고정
+    const h = fixedH || IMG_H;
+    img.style.width = '';
+    img.style.left = ((currentInfo && currentInfo.imgX) || 0) + 'px';   // 물건별 사진 위치 (오른쪽 +, 왼쪽 -)
+    img.style.top  = ((currentInfo && currentInfo.imgY) || 0) + 'px';   // (아래 +, 위 -)
+    img.style.height = h + 'px';
+    // 스크롤 없이 네모 안에 다 들어가도록 (사진·글자를 함께 같은 비율로)
+    const body = detailScroll.firstElementChild;
+    body.style.transform = '';
+    const k = Math.min(1, (detail.clientHeight - 2) / body.offsetHeight);
+    body.style.transform = k < 1 ? `scale(${k})` : '';
+  }
+  function closeDetail() {
+    detail.classList.remove('open');
+    stopSpeak();
+    selectedItem = null;       // 다시 전체 점선
+  }
+  document.getElementById('detailClose').addEventListener('click', e => {
+    e.stopPropagation();
+    closeDetail();
+    applyFilter();
+  });
+  ITEMS.forEach(d => d.inner.lastChild.addEventListener('click', e => { e.stopPropagation(); openDetail(d); }));
+  detail.addEventListener('mousedown', e => e.stopPropagation());   // 패널 안을 눌러도 필터 패널이 닫히지 않게
+
+  // 패널 바깥(지구본·빈 곳)을 누르면 닫기 — 지구본을 끌어서 돌린 경우는 제외
+  let downAt = null;
+  document.getElementById('globe').addEventListener('pointerdown', e => { downAt = { x: e.clientX, y: e.clientY }; });
+  document.getElementById('globe').addEventListener('pointerup', e => {
+    if (!downAt || !detail.classList.contains('open')) return;
+    const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+    downAt = null;
+    if (moved > 5 || e.target.closest('.item-img')) return;   // 끌기였거나 다른 물건을 누른 경우
+    closeDetail();
+    applyFilter();
+  });
+
+  // =====================================================================
+  // 필터
+  // =====================================================================
+  const selected = {};
+  KEYS.forEach(k => selected[k] = new Set(FILTERS[k].values));
+  const passes = (d, skip) => KEYS.every(k => k === skip || FILTERS[k].get(d).some(v => selected[k].has(v)));
+  const visibleItems = () => ITEMS.filter(d => passes(d));
+
+  function renderChips() {
+    KEYS.forEach(key => {
+      const ul = document.querySelector(`.panel[data-filter="${key}"] ul`);
+      ul.innerHTML = '';
+      FILTERS[key].values.forEach(v => {
+        const n = ITEMS.filter(d => FILTERS[key].get(d).includes(v) && passes(d, key)).length;
+        const li = document.createElement('li');
+        li.innerHTML = `<span class="chip${selected[key].has(v) ? ' on' : ''}">${v}<span class="count">${n}</span></span>`;
+        li.firstChild.addEventListener('click', e => { e.stopPropagation(); toggle(key, v); });
+        ul.appendChild(li);
+      });
+    });
+  }
+  // 전부 켜진 상태에서 누르면 그것만 보기 → 이후엔 하나씩 켜고 끄기 → 다 꺼지면 다시 전체
+  function toggle(key, v) {
+    const set = selected[key], all = FILTERS[key].values;
+    if (set.size === all.length) { set.clear(); set.add(v); }
+    else if (set.has(v)) { set.delete(v); if (set.size === 0) all.forEach(x => set.add(x)); }
+    else set.add(v);
+    renderChips();
+    applyFilter();
+  }
+  renderChips();
+
+  // 탭: 가장자리에서 마우스를 올리면 왼쪽으로 나오고, 클릭하면 패널이 열림
+  const tabs = [...document.querySelectorAll('.tab')];
+  const panels = [...document.querySelectorAll('.panel')];
+  tabs.forEach(tab => {
+    tab.addEventListener('mouseenter', () => {
+      tab.classList.add('hover');
+      tabs.forEach(t => { if (t !== tab) t.classList.remove('hover'); });
+    });
+    tab.addEventListener('click', e => {
+      e.stopPropagation();
+      openPanel(tab.dataset.filter);
+    });
+  });
+  // 탭이 움직여도 깜빡이지 않도록, 탭이 지나가는 영역 전체를 벗어날 때 원래 자리로
+  document.addEventListener('mousemove', e => {
+    const s = UI, x = (e.clientX + document.documentElement.scrollLeft - rightLeft()) / s, y = e.clientY / s;
+    tabs.forEach(tab => {
+      if (!tab.classList.contains('hover')) return;
+      const top = parseFloat(getComputedStyle(tab).top);
+      if (x < 1677 || y < top || y > top + 134) tab.classList.remove('hover');
+    });
+  });
+  function openPanel(key) {
+    panels.forEach(p => p.classList.toggle('open', p.dataset.filter === key));
+    tabs.forEach(t => {
+      t.classList.toggle('hidden', t.dataset.filter === key);
+      t.classList.remove('hover');
+    });
+  }
+  function closePanels() {
+    panels.forEach(p => p.classList.remove('open'));
+    tabs.forEach(t => t.classList.remove('hidden'));
+  }
+  panels.forEach(p => p.addEventListener('mousedown', e => e.stopPropagation()));
+
+  // 리셋: 필터 전체 선택, 패널 닫기, 상세 패널 닫기, 처음 화면 위치로
+  document.getElementById('resetBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    KEYS.forEach(k => { selected[k].clear(); FILTERS[k].values.forEach(v => selected[k].add(v)); });
+    renderChips();
+    closePanels();
+    closeDetail();
+    applyFilter();
+    if (world) world.pointOfView(START_VIEW, 1000);
+  });
+  document.addEventListener('mousedown', closePanels);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanels(); });
+
+  // =====================================================================
+  // 지구본
+  // =====================================================================
+  const el = document.getElementById('globe');
+  const atmo = document.getElementById('atmosphere');
+  const shade = document.getElementById('shade');
+  const ATMO_SCALE = 1.1;
+  let world = null, layout = () => {};
+
+  if (typeof Globe !== 'undefined') {
+    try { world = new Globe(el, { animateIn: false }); } catch (e) { world = Globe({ animateIn: false })(el); }
+
+    world
+      .width(pageW()).height(window.innerHeight)
+      .backgroundColor('rgba(0,0,0,0)')
+      .globeImageUrl(BASE_IMAGE)
+      .showAtmosphere(false)
+      .pointOfView(START_VIEW, 0)
+      // 한국으로 이어지는 흰 점선 (지구 표면을 따라 대권 경로로)
+      .pathPoints('stops').pathPointLat('lat').pathPointLng('lng')
+      .pathPointAlt(LINE_ALT)
+      .pathResolution(1)
+      .pathColor(() => LINE_COLORS)
+      .pathStroke(LINE_WIDTH)
+      .pathDashLength(d => DASH_DEG / d.len)
+      .pathDashGap(d => GAP_DEG / d.len)
+      .pathDashAnimateTime(0)
+      .pathTransitionDuration(0)
+      // 물건 이미지
+      .htmlLat(d => d.stops ? d.stops[0].lat : d.lat).htmlLng(d => d.stops ? d.stops[0].lng : d.lng).htmlAltitude(d => d.kind === 'via' ? LINE_ALT : 0)   // 경유지 점은 점선과 같은 높이
+      .htmlElement(d => d.el)
+      .htmlTransitionDuration(0);
+    if (typeof world.htmlElementVisibilityModifier === 'function') world.htmlElementVisibilityModifier(() => {});
+    if (typeof world.globeTileEngineUrl === 'function') world.globeTileEngineUrl(TILE_URL);
+
+    // 한반도 하이라이트 (남·북한 경계 데이터를 불러와 칠하기)
+    world
+      .polygonCapColor(() => KOREA_FILL)
+      .polygonSideColor(() => 'rgba(0,0,0,0)')
+      .polygonStrokeColor(() => KOREA_LINE)
+      .polygonAltitude(0.003)
+      .polygonsTransitionDuration(0);
+    if (typeof topojson !== 'undefined') {
+      fetch(COUNTRIES_URL).then(r => r.json()).then(topo => {
+        const feats = topojson.feature(topo, topo.objects.countries).features
+          .filter(f => f.id === '410' || f.id === '408');   // 410 대한민국, 408 북한
+        world.polygonsData(feats);
+      }).catch(() => {});
+    }
+
+    const camera = world.camera();
+    const controls = world.controls();
+
+    // 조명: 정면 빛 없이 고르게
+    setTimeout(() => {
+      if (typeof world.lights !== 'function') return;
+      world.lights().forEach(l => {
+        if (l.type === 'AmbientLight') l.intensity = Math.PI * 1.05;
+        if (l.type === 'DirectionalLight') l.intensity = 0;
+      });
+    }, 0);
+    const mat = world.globeMaterial();
+    mat.shininess = 0; if (mat.specular) mat.specular.set('#000000');
+
+    Object.assign(controls, {
+      enableZoom: true, enableRotate: true, enablePan: false,
+      minDistance: MIN_ZOOM, maxDistance: MAX_ZOOM,
+      zoomSpeed: 0.8, rotateSpeed: 0.6 * ROTATE_SENS, enableDamping: true, dampingFactor: 0.1,
+      autoRotate: false
+    });
+
+    // 카메라가 움직이는 순간마다: 지구 위치, 대기권, 물건 크기·그림자를 같은 프레임에 맞춤
+    layout = () => {
+      const W = pageW(), H = window.innerHeight;
+      const cam = camera.position, d = cam.length();
+      controls.rotateSpeed = ROTATE_SENS * Math.max(0.05, Math.min(0.6, (d - 100) / 400));
+      controls.zoomSpeed = Math.max(0.3, Math.min(0.8, (d - 100) / 200));
+
+      const halfFov = (camera.fov * Math.PI / 180) / 2;
+      const alpha = Math.asin(Math.min(1, GLOBE_RADIUS / d));
+      const r = (H / 2) * Math.tan(alpha) / Math.tan(halfFov);
+      let t = (OFFSET_FAR_DIST - d) / (OFFSET_FAR_DIST - OFFSET_NEAR_DIST);
+      t = Math.max(0, Math.min(1, t)); t = t * t * (3 - 2 * t);
+      const dy = H * (OFFSET_FAR + (OFFSET_NEAR - OFFSET_FAR) * t);
+      camera.setViewOffset(W, H, 0, -dy, W, H);
+
+      const cx = W / 2, cy = H / 2 + dy;
+      shade.style.top = atmo.style.top = cy + 'px';
+      shade.style.width = shade.style.height = (r * 2) + 'px';
+      atmo.style.width = atmo.style.height = (r * 2 * ATMO_SCALE) + 'px';
+
+      // 물건: 화면 크기에 맞춘 비율 × 확대 정도 × 지구 곡면 기울기
+      const uiScale = H / 1080;
+      const zoomScale = Math.max(0.4, Math.min(2.2, (D_DESIGN - 100) / (d - 100)));
+      ITEMS.forEach(it => {
+        if (!it.el.isConnected) return;
+        const g = world.getCoords(it.stops[0].lat, it.stops[0].lng, 0);   // 지구본 기준 3D 좌표
+        const gl = Math.hypot(g.x, g.y, g.z) || 1;
+        const nx = g.x / gl, ny = g.y / gl, nz = g.z / gl;
+        const vx = cam.x - g.x, vy = cam.y - g.y, vz = cam.z - g.z;
+        const vl = Math.hypot(vx, vy, vz);
+        const cosT = (nx * vx + ny * vy + nz * vz) / vl;        // 1 = 정면, 0 = 가장자리
+        const op = Math.max(0, Math.min(1, (cosT - 0.02) / 0.15));
+        const sc = uiScale * zoomScale * (0.6 + 0.4 * Math.max(0, cosT));
+        it.inner.style.opacity = op;
+        it.inner.style.transform = `translate(${it.off.x * sc}px, ${it.off.y * sc}px) scale(${sc})`;
+        // 그림자: 빛은 왼쪽 위 → 오른쪽 아래로 드리우고, 지구 곡면 방향으로 납작하게
+        const p = world.getScreenCoords(it.stops[0].lat, it.stops[0].lng, 0);
+        const ang = Math.atan2(p.y - cy, p.x - cx) * 180 / Math.PI;
+        const squash = Math.max(0.12, cosT * 0.55);
+        it.shadow.style.transform = `translate(16px, 6px) rotate(${ang}deg) scaleX(${squash})`;
+      });
+    };
+    // 경유지 점·한국 표시: 지구 뒤편으로 가면 숨김
+    const baseLayout = layout;
+    layout = () => {
+      baseLayout();
+      const cam = camera.position, uiScale = window.innerHeight / 1080;
+      shownMarkers.forEach(m => {
+        const g = world.getCoords(m.lat, m.lng, m.kind === 'via' ? LINE_ALT : 0);
+        const gl = Math.hypot(g.x, g.y, g.z) || 1;
+        const vx = cam.x - g.x, vy = cam.y - g.y, vz = cam.z - g.z;
+        const cosT = (g.x * vx + g.y * vy + g.z * vz) / gl / Math.hypot(vx, vy, vz);
+        m.inner.style.opacity = Math.max(0, Math.min(1, (cosT - 0.02) / 0.15));
+        m.inner.style.transform = `scale(${uiScale})`;
+      });
+    };
+    controls.addEventListener('change', () => layout());
+    layout();
+  }
+
+  function applyFilter() {
+    if (!world) return;
+    const vis = visibleItems();
+    if (selectedItem && !vis.includes(selectedItem)) closeDetail();   // 필터에 안 맞는 물건이 열려 있으면 닫기
+    const routes = selectedItem ? [selectedItem] : vis;   // 물건을 고르면 그 물건의 경로만
+    shownMarkers = viaDotsFor(routes);
+    world.htmlElementsData([...shownMarkers, ...vis]);   // 경유지 점 위에 물건이 오도록 물건을 나중에
+    world.pathsData(routes);
+    // 지구본이 요소를 붙인 뒤에 크기·그림자를 맞추도록 몇 번 더 실행
+    [0, 100, 400, 1200].forEach(t => setTimeout(() => requestAnimationFrame(layout), t));
+  }
+  applyFilter();
+
+  window.addEventListener('resize', () => {
+    fitStages();
+    if (detail.classList.contains('open')) fitDetail();
+    if (world) { world.width(pageW()).height(window.innerHeight); layout(); }
+  });
+  </script>
+</body>
+</html>
